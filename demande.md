@@ -81,3 +81,4 @@ Also, the extension should allow to add new rules dynamically through a command 
 -   Fait afficher le 'name' au lieu de la clé de la règle dans le panneau.
 -   Augmente la fonctionnalité du panneau pour permettre la gestion (ajout, modification, suppression) des règles de surlignage directement depuis l'interface utilisateur de VS Code, sans avoir à éditer manuellement le fichier JSON.
 -   Ajoute la possibilité de désactiver temporairement des règles spécifiques via le panneau de gestion des règles, sans les supprimer du fichier de configuration.
+-   Utilise icon.svg comme icône de l'extension.
