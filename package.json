@@ -1,0 +1,135 @@
+{
+  "name": "code-highlight-evaluator",
+  "displayName": "Code Highlight Evaluator",
+  "description": "Highlight code elements based on JSON configuration for student evaluation",
+  "version": "0.3.0",
+  "publisher": "bobanum",
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bobanum/extension-highlight"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "configuration": {
+    "type": "object",
+    "title": "Code Highlight Evaluator",
+    "properties": {
+      "codeHighlightEvaluator.configPath": {
+        "type": "string",
+        "default": ".vscode/highlight-config.json",
+        "description": "Path to the highlight configuration file relative to workspace root"
+      }
+    }
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codeHighlightEvaluator.addRule",
+        "title": "Add New Highlight Rule",
+        "icon": "$(add)"
+      },
+      {
+        "command": "codeHighlightEvaluator.reload",
+        "title": "Reload Highlight Configuration",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "codeHighlightEvaluator.toggle",
+        "title": "Toggle Highlighting",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "codeHighlightEvaluator.editRule",
+        "title": "Edit Rule",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "codeHighlightEvaluator.deleteRule",
+        "title": "Delete Rule",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "codeHighlightEvaluator.toggleRule",
+        "title": "Toggle Rule",
+        "icon": "$(eye)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codeHighlightEvaluator",
+          "title": "Code Highlight",
+          "icon": "$(symbol-color)"
+        }
+      ]
+    },
+    "views": {
+      "codeHighlightEvaluator": [
+        {
+          "id": "codeHighlightEvaluatorView",
+          "name": "Highlight Rules"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "codeHighlightEvaluator.toggle",
+          "when": "view == codeHighlightEvaluatorView",
+          "group": "navigation"
+        },
+        {
+          "command": "codeHighlightEvaluator.addRule",
+          "when": "view == codeHighlightEvaluatorView",
+          "group": "navigation"
+        },
+        {
+          "command": "codeHighlightEvaluator.reload",
+          "when": "view == codeHighlightEvaluatorView",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "codeHighlightEvaluator.toggleRule",
+          "when": "view == codeHighlightEvaluatorView && viewItem == rule",
+          "group": "inline@1"
+        },
+        {
+          "command": "codeHighlightEvaluator.editRule",
+          "when": "view == codeHighlightEvaluatorView && viewItem == rule",
+          "group": "inline@2"
+        },
+        {
+          "command": "codeHighlightEvaluator.deleteRule",
+          "when": "view == codeHighlightEvaluatorView && viewItem == rule",
+          "group": "inline@3"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src --ext ts"
+  },
+  "devDependencies": {
+    "@types/node": "18.x",
+    "@types/vscode": "^1.85.0",
+    "@typescript-eslint/eslint-plugin": "^6.13.0",
+    "@typescript-eslint/parser": "^6.13.0",
+    "eslint": "^8.54.0",
+    "typescript": "^5.3.2"
+  }
+}
