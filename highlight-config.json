@@ -1,4 +1,5 @@
 {
+  "$schema": "./highlight-config.schema.json",
   "file_js_global": {
     "extension": ".js|.ts",
     "pattern": ".*",

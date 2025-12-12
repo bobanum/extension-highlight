@@ -1,0 +1,73 @@
+{
+  "file_js_global": {
+    "extension": ".js|.ts",
+    "pattern": ".*",
+    "exclude": ["node_modules/.*", "dist/.*"],
+    "directory": "src/.*",
+    "depth": 3,
+    "rules": {
+      "conditionals": {
+        "name": "Conditionals",
+        "pattern": "^\\s*(if|else if|else|switch)\\b",
+        "flags": "gm",
+        "decoration": {
+          "backgroundColor": "rgba(255,0,0,0.3)",
+          "border": "1px solid red",
+          "borderRadius": "4px"
+        }
+      },
+      "functions": {
+        "name": "Function Names",
+        "pattern": "function\\s+(\\w+)",
+        "flags": "gm",
+        "decoration": {
+          "backgroundColor": "rgba(0,255,0,0.3)",
+          "border": "1px solid green",
+          "borderRadius": "4px"
+        }
+      }
+    }
+  },
+  "file_js_index": {
+    "pattern": "index.js",
+    "directory": "src/.*",
+    "rules": {
+      "while": {
+        "name": "While Loops",
+        "pattern": "^(\\s*)(while)\\b(.*)$",
+        "flags": "gm",
+        "decoration": "file_js_global/rules/conditionals/decoration"
+      },
+      "conditionals": "file_js_global/rules/conditionals"
+    }
+  },
+  "file_css": {
+    "extension": ".css",
+    "pattern": ".css",
+    "exclude": ["node_modules/.*", "dist/.*"],
+    "directory": "css/.*",
+    "depth": 2,
+    "rules": {
+      "important": {
+        "name": "!important Declarations",
+        "pattern": "!important",
+        "flags": "gm",
+        "decoration": {
+          "backgroundColor": "rgba(0,0,255,0.3)",
+          "border": "1px solid blue",
+          "borderRadius": "4px"
+        }
+      },
+      "properties": {
+        "name": "CSS Properties",
+        "pattern": ["(color):", "(background(-color)?):", "(font(-size|-family)?):", "(width|height):"],
+        "flags": "gm",
+        "decoration": {
+          "backgroundColor": "rgba(255,165,0,0.3)",
+          "border": "1px solid orange",
+          "borderRadius": "4px"
+        }
+      }
+    }
+  }
+}

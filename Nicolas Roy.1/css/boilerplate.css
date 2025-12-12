@@ -1,0 +1,35 @@
+html,
+body {
+	height: 100vh;
+}
+
+body {
+	background-image: linear-gradient(180deg, #fff, 60%, #111);
+	background-attachment: fixed;
+	color: var(--text);
+	font-family: var(--font-body);
+	
+	line-height: 1.5;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+}
+header {
+	font-family: var(--font-heading);
+}
+footer {
+	background-color: var(--header-bg);
+	font-family: var(--font-heading);
+	height: 4rem;
+}
+#app {
+	max-width: 900px;
+	margin: 3rem auto;
+	margin-top: 0;
+	padding: 0 1rem;
+}

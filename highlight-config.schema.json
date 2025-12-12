@@ -1,0 +1,161 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/bobanum/extension-highlight/schema.json",
+  "title": "Code Highlight Evaluator Configuration",
+  "description": "Configuration file for highlighting code elements based on patterns",
+  "type": "object",
+  "patternProperties": {
+    "^.*$": {
+      "type": "object",
+      "description": "File configuration defining which files to apply rules to",
+      "properties": {
+        "extension": {
+          "type": "string",
+          "description": "File extensions to match (pipe-separated, e.g., '.js|.ts')",
+          "examples": [".js|.ts", ".css", ".html"]
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Regex pattern for filename matching",
+          "examples": [".*", "index.js", ".*.css"]
+        },
+        "exclude": {
+          "type": "array",
+          "description": "Array of regex patterns for paths to exclude",
+          "items": {
+            "type": "string"
+          },
+          "examples": [["node_modules/.*", "dist/.*"]]
+        },
+        "directory": {
+          "type": "string",
+          "description": "Regex pattern for directory matching",
+          "examples": ["src/.*", "css/.*"]
+        },
+        "depth": {
+          "type": "integer",
+          "description": "Maximum directory depth from workspace root",
+          "minimum": 0,
+          "examples": [2, 3]
+        },
+        "rules": {
+          "type": "object",
+          "description": "Highlight rules to apply to matching files",
+          "patternProperties": {
+            "^.*$": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Reference to another rule (path format: fileConfig/rules/ruleName)"
+                },
+                {
+                  "type": "object",
+                  "description": "Rule definition",
+                  "required": ["name", "pattern"],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Display name for the rule",
+                      "examples": ["Conditionals", "Functions", "!important"]
+                    },
+                    "pattern": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "description": "Regex pattern to match in file content"
+                        },
+                        {
+                          "type": "array",
+                          "description": "Array of regex patterns",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ],
+                      "examples": [
+                        "^\\s*(if|else if|else|switch)\\b",
+                        "function\\s+(\\w+)",
+                        ["(color):", "(background):", "(width|height):"]
+                      ]
+                    },
+                    "flags": {
+                      "type": "string",
+                      "description": "Regex flags (g=global, m=multiline, i=case-insensitive)",
+                      "pattern": "^[gimsuvy]*$",
+                      "default": "gm",
+                      "examples": ["gm", "gi", "g"]
+                    },
+                    "decoration": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "description": "Reference to another decoration"
+                        },
+                        {
+                          "type": "object",
+                          "description": "Decoration style properties",
+                          "properties": {
+                            "backgroundColor": {
+                              "type": "string",
+                              "description": "Background color (CSS color format)",
+                              "examples": ["rgba(255,0,0,0.3)", "#ff000033", "hsla(0, 100%, 50%, 0.3)"]
+                            },
+                            "border": {
+                              "type": "string",
+                              "description": "Border style (CSS border format)",
+                              "examples": ["1px solid red", "2px dashed #00ff00"]
+                            },
+                            "borderRadius": {
+                              "type": "string",
+                              "description": "Border radius (CSS format)",
+                              "examples": ["4px", "2px"]
+                            },
+                            "color": {
+                              "type": "string",
+                              "description": "Text color (CSS color format)",
+                              "examples": ["#ffffff", "white", "rgb(255, 255, 255)"]
+                            },
+                            "outline": {
+                              "type": "string",
+                              "description": "Outline style (CSS outline format)",
+                              "examples": ["1px solid blue"]
+                            },
+                            "outlineColor": {
+                              "type": "string",
+                              "description": "Outline color",
+                              "examples": ["blue", "#0000ff"]
+                            },
+                            "outlineStyle": {
+                              "type": "string",
+                              "description": "Outline style",
+                              "enum": ["solid", "dashed", "dotted", "double", "groove", "ridge", "inset", "outset"]
+                            },
+                            "outlineWidth": {
+                              "type": "string",
+                              "description": "Outline width",
+                              "examples": ["1px", "2px"]
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Whether this rule is enabled",
+                      "default": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        }
+      },
+      "required": ["rules"],
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

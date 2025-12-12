@@ -1,0 +1,19 @@
+/*
+Soft Contrast:
+    Body: Karla
+    Heading: Lora
+    Subheading: Manrope
+    Accent: Playfair Display
+    Code: Fira Code
+*/
+
+@import url('https://fonts.googleapis.com/css2?family=Karla&family=Lora&family=Manrope&family=Playfair+Display&family=Fira+Code&display=swap');
+
+
+:root {
+    --font-body: 'Karla',sans-serif;
+    --font-heading: 'Lora',serif;
+    --font-subheading: 'Manrope',sans-serif;
+    --font-accent: 'Playfair Display',serif;
+    --font-code: 'Fira Code',monospace;
+}

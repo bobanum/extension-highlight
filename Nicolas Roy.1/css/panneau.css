@@ -1,0 +1,50 @@
+.panneau {
+	--hauteur-tab: 2em;
+	--hauteur-contenu: 21em;
+	position: absolute;
+	right: 6em;
+	left: 6em;
+	height: var(--hauteur-tab);
+
+	overflow: hidden;
+	transition: height 0.5s ease;
+	display: grid;
+
+	&.visible {
+		height: calc(var(--hauteur-tab) + var(--hauteur-contenu));
+		filter: drop-shadow(0 1px 4px #0006);
+		h1 {
+			background-color: hsl(240, 33%, 80%);
+			color: white;
+		}
+	}
+
+	h1 {
+		height: var(--hauteur-tab);
+		font-size: 1em;
+		display: flex;
+		justify-self: center;
+		align-items: center;
+		justify-content: center;
+		text-align: center;
+		background-color: hsl(240, 33%, 90%);
+		border-radius: 0 0 .5em .5em;
+		padding: 0 4em;
+		position: absolute;
+		bottom: 0;
+		cursor: pointer;
+	}
+
+	.contenu-panneau {
+		position: absolute;
+		padding: 1em;
+		height: var(--hauteur-contenu);
+		bottom: var(--hauteur-tab);
+		background-color: #dde;
+		border-radius: 0 0 .5em .5em;
+		display: grid;
+		gap: 1em;
+		grid-template-columns: repeat(2, 1fr);
+	}
+
+}
