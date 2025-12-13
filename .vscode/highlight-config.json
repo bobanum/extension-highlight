@@ -1,5 +1,4 @@
 {
-  "$schema": "../highlight-config.schema.json",
   "file_html_custom": {
     "rules": {
       "header": {

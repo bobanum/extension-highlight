@@ -24,6 +24,7 @@ interface Rule {
 export class HighlightManager {
     private decorationTypes: Map<string, vscode.TextEditorDecorationType> = new Map();
     private activeDecorations: Map<string, vscode.TextEditorDecorationType[]> = new Map();
+    private matchCounts: Map<string, number> = new Map();
 
     constructor(
         private configManager: ConfigManager,
@@ -34,6 +35,10 @@ export class HighlightManager {
     public async updateDecorations(editor: vscode.TextEditor): Promise<void> {
         // Clear existing decorations for this editor
         this.clearDecorations(editor);
+        
+        // Reset match counts for this editor
+        const editorKey = editor.document.uri.toString();
+        this.matchCounts.clear();
 
         const config = this.configManager.getConfig();
         if (!config) {
@@ -131,6 +136,10 @@ export class HighlightManager {
                 this.activeDecorations.set(editorKey, []);
             }
             this.activeDecorations.get(editorKey)!.push(decorationType);
+            
+            // Store match count
+            const matchKey = `${editorKey}:${configKey}:${ruleKey}`;
+            this.matchCounts.set(matchKey, ranges.length);
         } catch (error) {
             console.error(`Failed to apply rule ${rule.name}:`, error);
         }
@@ -164,6 +173,12 @@ export class HighlightManager {
         }
         this.decorationTypes.clear();
         this.activeDecorations.clear();
+        this.matchCounts.clear();
+    }
+    
+    public getMatchCount(editorUri: string, configKey: string, ruleKey: string): number {
+        const matchKey = `${editorUri}:${configKey}:${ruleKey}`;
+        return this.matchCounts.get(matchKey) || 0;
     }
 
     public dispose(): void {

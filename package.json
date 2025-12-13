@@ -2,7 +2,7 @@
   "name": "code-highlight-evaluator",
   "displayName": "Code Highlight Evaluator",
   "description": "Highlight code elements based on JSON configuration for student evaluation",
-  "version": "0.3.0",
+  "version": "0.5.2",
   "publisher": "bobanum",
   "icon": "icon.png",
   "repository": {
@@ -78,7 +78,7 @@
         {
           "id": "codeHighlightEvaluator",
           "title": "Code Highlight",
-          "icon": "$(symbol-color)"
+          "icon": "resources/panel-icon.svg"
         }
       ]
     },
