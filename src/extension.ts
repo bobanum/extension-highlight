@@ -52,8 +52,6 @@ export function activate(context: vscode.ExtensionContext) {
         if (loaded) {
             vscode.window.showInformationMessage('Highlight configuration loaded');
             updateAllEditors();
-        } else {
-            vscode.window.showInformationMessage('No highlight configuration found. Created default config file.');
         }
     });
 
@@ -132,17 +130,17 @@ export function activate(context: vscode.ExtensionContext) {
     // Command to edit a rule
     context.subscriptions.push(
         vscode.commands.registerCommand('codeHighlightEvaluator.editRule', async (item: HighlightItem) => {
-            if (!item || !item.parentKey) {
+            if (!item || !item.ruleKey) {
                 return;
             }
-            await ruleFormProvider.showEditRuleForm(item.parentKey, item.ruleKey);
+            await ruleFormProvider.showEditRuleForm(item.ruleKey);
         })
     );
 
     // Command to delete a rule
     context.subscriptions.push(
         vscode.commands.registerCommand('codeHighlightEvaluator.deleteRule', async (item: HighlightItem) => {
-            if (!item || !item.parentKey) {
+            if (!item || !item.ruleKey) {
                 return;
             }
             const confirm = await vscode.window.showWarningMessage(
@@ -150,7 +148,7 @@ export function activate(context: vscode.ExtensionContext) {
                 'Delete', 'Cancel'
             );
             if (confirm === 'Delete') {
-                await configManager.deleteRule(item.parentKey, item.ruleKey);
+                await configManager.deleteRule(item.ruleKey);
                 vscode.window.showInformationMessage(`Rule "${item.label}" deleted`);
                 treeProvider.refresh();
                 updateAllEditors();
@@ -161,10 +159,10 @@ export function activate(context: vscode.ExtensionContext) {
     // Command to toggle a rule
     context.subscriptions.push(
         vscode.commands.registerCommand('codeHighlightEvaluator.toggleRule', async (item: HighlightItem) => {
-            if (!item || !item.parentKey) {
+            if (!item || !item.ruleKey) {
                 return;
             }
-            await configManager.toggleRule(item.parentKey, item.ruleKey);
+            await configManager.toggleRule(item.ruleKey);
             const newState = item.enabled ? 'disabled' : 'enabled';
             vscode.window.showInformationMessage(`Rule "${item.label}" ${newState}`);
             treeProvider.refresh();
@@ -175,26 +173,25 @@ export function activate(context: vscode.ExtensionContext) {
     // Command to edit a field inline
     context.subscriptions.push(
         vscode.commands.registerCommand('codeHighlightEvaluator.editField', async (item: any) => {
-            if (!item.parentKey || !item.ownerRuleKey) {return;}
+            if (!item.ownerRuleKey) {return;}
             
             const config = configManager.getConfig();
-            if (!config || !config[item.parentKey]) {return;}
+            if (!config || !config.rules) {return;}
             
-            const rule = config[item.parentKey].rules[item.ownerRuleKey];
-            if (!rule || typeof rule === 'string') {return;}
+            const rule = config.rules[item.ownerRuleKey];
+            if (!rule) {return;}
             
             const fieldName = item.ruleKey;
             let currentValue: string;
-            const decoration = typeof rule.decoration === 'string' ? null : rule.decoration;
             
             if (fieldName === 'pattern') {
                 currentValue = Array.isArray(rule.pattern) ? rule.pattern.join('\n') : rule.pattern;
             } else if (fieldName === 'flags') {
                 currentValue = rule.flags || 'gm';
-            } else if (fieldName === 'backgroundColor') {
-                currentValue = decoration?.backgroundColor || '';
-            } else if (fieldName === 'border') {
-                currentValue = decoration?.border || '';
+            } else if (fieldName === 'file_pattern') {
+                currentValue = rule.file_pattern || '';
+            } else if (fieldName === 'decoration') {
+                currentValue = typeof rule.decoration === 'string' ? rule.decoration : 'custom';
             } else {
                 return;
             }
@@ -209,28 +206,25 @@ export function activate(context: vscode.ExtensionContext) {
             
             // Update the rule
             const updatedRule = { ...rule };
-            const updatedDecoration = typeof updatedRule.decoration === 'string' ? {} : { ...updatedRule.decoration };
             
             if (fieldName === 'pattern') {
                 const lines = newValue.split('\n').map(l => l.trim()).filter(l => l);
                 updatedRule.pattern = lines.length === 1 ? lines[0] : lines;
             } else if (fieldName === 'flags') {
                 updatedRule.flags = newValue;
-            } else if (fieldName === 'backgroundColor') {
-                updatedDecoration.backgroundColor = newValue;
-                updatedRule.decoration = updatedDecoration;
-            } else if (fieldName === 'border') {
-                updatedDecoration.border = newValue;
-                updatedRule.decoration = updatedDecoration;
+            } else if (fieldName === 'file_pattern') {
+                updatedRule.file_pattern = newValue;
+            } else if (fieldName === 'decoration') {
+                updatedRule.decoration = newValue;
             }
             
             configManager.updateRule(
-                item.parentKey,
                 item.ownerRuleKey,
-                updatedRule.name,
+                updatedRule.name || item.ownerRuleKey,
+                updatedRule.file_pattern,
                 updatedRule.pattern,
                 updatedRule.flags || 'gm',
-                typeof updatedRule.decoration === 'string' ? {} : updatedRule.decoration
+                updatedRule.decoration
             );
             treeProvider.refresh();
             updateAllEditors();
@@ -239,28 +233,25 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Command to edit rule in dialog
     context.subscriptions.push(
-        vscode.commands.registerCommand('codeHighlightEvaluator.editRuleInDialog', async (fileKey: string, ruleKey: string) => {
+        vscode.commands.registerCommand('codeHighlightEvaluator.editRuleInDialog', async (ruleKey: string) => {
             const config = configManager.getConfig();
-            if (!config || !config[fileKey]) {return;}
+            if (!config || !config.rules || !config.rules[ruleKey]) {return;}
             
-            const rule = config[fileKey].rules[ruleKey];
-            if (!rule || typeof rule === 'string') {return;}
-            
-            await ruleFormProvider.showEditRuleForm(fileKey, ruleKey);
+            await ruleFormProvider.showEditRuleForm(ruleKey);
         })
     );
 
     // Command to edit rule as JSON
     context.subscriptions.push(
-        vscode.commands.registerCommand('codeHighlightEvaluator.editRuleJSON', async (fileKey: string, ruleKey: string) => {
-            await jsonEditorProvider.showJsonEditor(fileKey, ruleKey);
+        vscode.commands.registerCommand('codeHighlightEvaluator.editRuleJSON', async (ruleKey: string) => {
+            await jsonEditorProvider.showJsonEditor(ruleKey);
         })
     );
 
     // Command to toggle rule from tree
     context.subscriptions.push(
-        vscode.commands.registerCommand('codeHighlightEvaluator.toggleRuleFromTree', async (fileKey: string, ruleKey: string) => {
-            await configManager.toggleRule(fileKey, ruleKey);
+        vscode.commands.registerCommand('codeHighlightEvaluator.toggleRuleFromTree', async (ruleKey: string) => {
+            await configManager.toggleRule(ruleKey);
             treeProvider.refresh();
             updateAllEditors();
         })
@@ -268,19 +259,19 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Command to delete rule from tree
     context.subscriptions.push(
-        vscode.commands.registerCommand('codeHighlightEvaluator.deleteRuleFromTree', async (fileKey: string, ruleKey: string) => {
+        vscode.commands.registerCommand('codeHighlightEvaluator.deleteRuleFromTree', async (ruleKey: string) => {
             const config = configManager.getConfig();
-            if (!config || !config[fileKey]) {return;}
+            if (!config || !config.rules || !config.rules[ruleKey]) {return;}
             
-            const rule = config[fileKey].rules[ruleKey];
-            const ruleName = typeof rule === 'object' ? rule.name : ruleKey;
+            const rule = config.rules[ruleKey];
+            const ruleName = rule.name || ruleKey;
             
             const confirm = await vscode.window.showWarningMessage(
                 `Delete rule "${ruleName}"?`,
                 'Delete', 'Cancel'
             );
             if (confirm === 'Delete') {
-                await configManager.deleteRule(fileKey, ruleKey);
+                await configManager.deleteRule(ruleKey);
                 vscode.window.showInformationMessage(`Rule "${ruleName}" deleted`);
                 treeProvider.refresh();
                 updateAllEditors();

@@ -12,11 +12,11 @@ export class RuleFormProvider {
         private onSave: () => void
     ) {}
 
-    public async showAddRuleForm(fileConfigKey?: string) {
+    public async showAddRuleForm() {
         const editor = vscode.window.activeTextEditor;
         let defaultPattern = '';
         let defaultRuleKey = '';
-        let defaultFileKey = fileConfigKey || 'new_config';
+        let defaultFilePattern = '';
         
         if (editor) {
             const selection = editor.selection;
@@ -25,57 +25,64 @@ export class RuleFormProvider {
                 defaultPattern = selectedText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 defaultRuleKey = SlugGenerator.slugifySelection(selectedText);
             }
-            
-            if (!fileConfigKey) {
-                const ext = editor.document.fileName.split('.').pop() || '';
-                defaultFileKey = `file_${ext}_custom`;
-            }
         }
 
-        const decoration = ColorGenerator.generateRandomDecoration();
+        const config = this.configManager.getConfig();
+        const filePatterns = config?.file_patterns ? Object.keys(config.file_patterns) : [];
+        const decorations = config?.decorations ? Object.keys(config.decorations) : [];
+        if (filePatterns.length > 0) {
+            defaultFilePattern = filePatterns[0];
+        }
+
+        const ruleJson = {
+            name: '',
+            file_pattern: defaultFilePattern,
+            pattern: defaultPattern || '.',
+            flags: '',
+            decoration: decorations.length > 0 ? decorations[0] : 'custom',
+            enabled: true
+        };
         
         this.createPanel('Add New Rule', {
             mode: 'add',
-            fileConfigKey: defaultFileKey,
             ruleKey: defaultRuleKey || 'new_rule',
-            name: '',
-            pattern: defaultPattern,
-            flags: 'gm',
-            backgroundColor: decoration.backgroundColor || '',
-            border: decoration.border || '',
-            borderRadius: decoration.borderRadius || '4px',
-            enabled: true
+            ruleJson: JSON.stringify(ruleJson, null, 2),
+            filePatterns,
+            decorations
         });
     }
 
-    public async showEditRuleForm(fileConfigKey: string, ruleKey: string) {
+    public async showEditRuleForm(ruleKey: string) {
         const config = this.configManager.getConfig();
-        if (!config || !config[fileConfigKey]) {
-            vscode.window.showErrorMessage('Configuration not found');
+        if (!config || !config.rules || !config.rules[ruleKey]) {
+            vscode.window.showErrorMessage('Rule not found');
             return;
         }
 
-        const rule = config[fileConfigKey].rules[ruleKey];
-        if (!rule || typeof rule === 'string') {
-            vscode.window.showErrorMessage('Cannot edit referenced rules');
-            return;
-        }
+        const rule = config.rules[ruleKey];
+        const filePatterns = config?.file_patterns ? Object.keys(config.file_patterns) : [];
+        const decorations = config?.decorations ? Object.keys(config.decorations) : [];
 
-        const decoration = typeof rule.decoration === 'string' 
-            ? {} 
-            : rule.decoration;
+        // Convert pattern array to newline-separated string for display
+        const patternStr = Array.isArray(rule.pattern) 
+            ? rule.pattern.join('\n') 
+            : rule.pattern;
+
+        const ruleJson = {
+            name: rule.name,
+            file_pattern: rule.file_pattern,
+            pattern: patternStr,
+            flags: rule.flags || '',
+            decoration: rule.decoration,
+            enabled: rule.enabled !== false
+        };
 
         this.createPanel('Edit Rule', {
             mode: 'edit',
-            fileConfigKey,
             ruleKey,
-            name: rule.name,
-            pattern: Array.isArray(rule.pattern) ? rule.pattern.join('\n') : rule.pattern,
-            flags: rule.flags || 'gm',
-            backgroundColor: decoration.backgroundColor || '',
-            border: decoration.border || '',
-            borderRadius: decoration.borderRadius || '4px',
-            enabled: rule.enabled !== false
+            ruleJson: JSON.stringify(ruleJson, null, 2),
+            filePatterns,
+            decorations
         });
     }
 
@@ -123,47 +130,64 @@ export class RuleFormProvider {
     }
 
     private async handleSave(data: any) {
-        const pattern = data.pattern.includes('\n') 
-            ? data.pattern.split('\n').filter((p: string) => p.trim())
-            : data.pattern;
-
-        const decoration = {
-            backgroundColor: data.backgroundColor,
-            border: data.border,
-            borderRadius: data.borderRadius
-        };
-
         try {
-            if (data.mode === 'add') {
-                await this.configManager.addRule(
-                    data.fileConfigKey,
-                    data.ruleKey,
-                    data.name,
-                    pattern,
-                    data.flags,
-                    decoration
-                );
-                vscode.window.showInformationMessage(`Rule "${data.name}" added successfully!`);
-            } else {
-                await this.configManager.updateRule(
-                    data.fileConfigKey,
-                    data.ruleKey,
-                    data.name,
-                    pattern,
-                    data.flags,
-                    decoration
-                );
-                vscode.window.showInformationMessage(`Rule "${data.name}" updated successfully!`);
-            }
+            const ruleJson = JSON.parse(data.ruleJson);
             
-            this.panel?.dispose();
-            this.onSave();
-        } catch (error) {
-            vscode.window.showErrorMessage(`Failed to save rule: ${error}`);
+            // Validate required fields
+            if (!ruleJson.name || !ruleJson.file_pattern || !ruleJson.pattern || !ruleJson.decoration) {
+                vscode.window.showErrorMessage('Please fill in all required fields');
+                return;
+            }
+
+            // Parse pattern - handle multi-line input
+            let pattern = ruleJson.pattern;
+            if (typeof pattern === 'string') {
+                // Split by newlines and filter empty lines
+                const lines = pattern.split('\n').map((p: string) => p.trim()).filter((p: string) => p);
+                // If multiple patterns, keep as array; if one, convert to string
+                pattern = lines.length > 1 ? lines : lines[0] || '.';
+            }
+
+            // Default flags to 'gm' if empty
+            const flags = ruleJson.flags || 'gm';
+
+            try {
+                if (data.mode === 'add') {
+                    await this.configManager.addRule(
+                        data.ruleKey,
+                        ruleJson.name,
+                        ruleJson.file_pattern,
+                        pattern,
+                        flags,
+                        ruleJson.decoration
+                    );
+                    vscode.window.showInformationMessage(`Rule "${ruleJson.name}" added successfully!`);
+                } else {
+                    await this.configManager.updateRule(
+                        data.ruleKey,
+                        ruleJson.name,
+                        ruleJson.file_pattern,
+                        pattern,
+                        flags,
+                        ruleJson.decoration
+                    );
+                    vscode.window.showInformationMessage(`Rule "${ruleJson.name}" updated successfully!`);
+                }
+                
+                this.panel?.dispose();
+                this.onSave();
+            } catch (saveError) {
+                vscode.window.showErrorMessage(`Failed to save rule: ${saveError}`);
+            }
+        } catch (parseError) {
+            vscode.window.showErrorMessage(`Invalid JSON: ${parseError}`);
         }
     }
 
     private getWebviewContent(data: any): string {
+        const filePatternOptions = data.filePatterns.map((p: string) => `<option value="${p}">${p}</option>`).join('');
+        const decorationOptions = data.decorations.map((d: string) => `<option value="${d}">${d}</option>`).join('');
+
         return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -177,51 +201,85 @@ export class RuleFormProvider {
             font-family: var(--vscode-font-family);
             font-size: var(--vscode-font-size);
         }
+        h2 {
+            margin-top: 0;
+        }
+        .form-container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
         .form-group {
-            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        @media (max-width: 800px) {
+            .form-row {
+                grid-template-columns: 1fr;
+            }
         }
         label {
-            display: block;
             margin-bottom: 5px;
-            font-weight: bold;
+            font-weight: 500;
+            font-size: 0.95em;
         }
         input[type="text"],
+        input[type="checkbox"],
+        select,
         textarea {
-            width: 100%;
             padding: 8px;
             background: var(--vscode-input-background);
             color: var(--vscode-input-foreground);
             border: 1px solid var(--vscode-input-border);
             border-radius: 2px;
-            box-sizing: border-box;
+            font-family: inherit;
+            font-size: inherit;
         }
         input[type="text"]:focus,
+        select:focus,
         textarea:focus {
             outline: 1px solid var(--vscode-focusBorder);
         }
         textarea {
-            min-height: 100px;
             font-family: var(--vscode-editor-font-family);
-            font-size: var(--vscode-editor-font-size);
+            font-size: 0.9em;
+            resize: vertical;
         }
-        .color-input-group {
+        #patternTextarea {
+            min-height: 120px;
+        }
+        #flagsInput {
+            max-width: 150px;
+        }
+        select {
+            cursor: pointer;
+        }
+        .help-text {
+            font-size: 0.85em;
+            color: var(--vscode-descriptionForeground);
+            margin-top: 3px;
+        }
+        .checkbox-group {
             display: flex;
-            gap: 10px;
             align-items: center;
+            gap: 8px;
+            margin-top: 5px;
         }
-        .color-input-group input[type="text"] {
-            flex: 1;
-        }
-        input[type="color"] {
-            width: 50px;
-            height: 34px;
-            border: none;
+        input[type="checkbox"] {
+            width: auto;
+            padding: 0;
             cursor: pointer;
         }
         .button-group {
             display: flex;
             gap: 10px;
-            margin-top: 30px;
+            margin-top: 25px;
+            justify-content: flex-end;
         }
         button {
             padding: 8px 16px;
@@ -242,170 +300,191 @@ export class RuleFormProvider {
         button.secondary:hover {
             background: var(--vscode-button-secondaryHoverBackground);
         }
-        .preview {
-            margin-top: 20px;
-            padding: 15px;
-            border: 1px solid var(--vscode-panel-border);
+        .error {
+            color: var(--vscode-errorForeground);
+            background: var(--vscode-inputValidation-errorBackground);
+            border: 1px solid var(--vscode-inputValidation-errorBorder);
+            padding: 8px;
             border-radius: 2px;
-        }
-        .preview-text {
-            display: inline-block;
-            padding: 4px 8px;
-        }
-        .help-text {
-            font-size: 0.9em;
-            color: var(--vscode-descriptionForeground);
-            margin-top: 5px;
+            margin-bottom: 10px;
+            display: none;
         }
     </style>
 </head>
 <body>
     <h2>${data.mode === 'add' ? 'Add New' : 'Edit'} Highlight Rule</h2>
     
-    <form id="ruleForm">
-        <div class="form-group">
-            <label for="fileConfigKey">File Configuration Key</label>
-            <input type="text" id="fileConfigKey" value="${data.fileConfigKey}" ${data.mode === 'edit' ? 'readonly' : ''} required>
-            <div class="help-text">Identifier for the file configuration group</div>
+    <div id="errorMsg" class="error"></div>
+    
+    <div class="form-container">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="ruleKey">Rule Key *</label>
+                <input type="text" id="ruleKey" value="${data.ruleKey}" ${data.mode === 'edit' ? 'readonly' : ''} placeholder="e.g., my_rule" required>
+                <div class="help-text">Unique identifier for this rule</div>
+            </div>
+
+            <div class="form-group">
+                <label for="name">Rule Name *</label>
+                <input type="text" id="name" placeholder="Display name" required>
+                <div class="help-text">Human-readable name for the rule</div>
+            </div>
         </div>
 
-        <div class="form-group">
-            <label for="ruleKey">Rule Key</label>
-            <input type="text" id="ruleKey" value="${data.ruleKey}" ${data.mode === 'edit' ? 'readonly' : ''} required pattern="[a-z0-9_]+">
-            <div class="help-text">Unique identifier for this rule (lowercase, numbers, underscores only)</div>
-        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="filePattern">File Pattern *</label>
+                <select id="filePattern" required>
+                    <option value="">-- Select file pattern --</option>
+                    ${filePatternOptions}
+                </select>
+                <div class="help-text">Which files this rule applies to</div>
+            </div>
 
-        <div class="form-group">
-            <label for="name">Rule Name</label>
-            <input type="text" id="name" value="${data.name}" placeholder="Display name for this rule" required>
-        </div>
-
-        <div class="form-group">
-            <label for="pattern">Pattern (Regex)</label>
-            <textarea id="pattern" placeholder="Enter regex pattern (one per line for multiple patterns)" required>${data.pattern}</textarea>
-            <div class="help-text">Use capturing groups () to highlight only specific parts</div>
-        </div>
-
-        <div class="form-group">
-            <label for="flags">Regex Flags</label>
-            <input type="text" id="flags" value="${data.flags}" placeholder="gm" pattern="[gimsuvy]*">
-            <div class="help-text">Common: g (global), m (multiline), i (case-insensitive)</div>
-        </div>
-
-        <h3>Decoration Style</h3>
-
-        <div class="form-group">
-            <label for="backgroundColor">Background Color</label>
-            <div class="color-input-group">
-                <input type="text" id="backgroundColor" value="${data.backgroundColor}" placeholder="rgba(255,0,0,0.3)">
-                <input type="color" id="bgColorPicker" value="#ff0000">
+            <div class="form-group">
+                <label for="decoration">Decoration *</label>
+                <select id="decoration" required>
+                    <option value="">-- Select decoration --</option>
+                    ${decorationOptions}
+                    <option value="custom">custom (inline style)</option>
+                </select>
+                <div class="help-text">Decoration style to apply</div>
             </div>
         </div>
 
         <div class="form-group">
-            <label for="border">Border</label>
-            <input type="text" id="border" value="${data.border}" placeholder="1px solid red">
+            <label for="patternTextarea">Pattern(s) *</label>
+            <textarea id="patternTextarea" placeholder="Enter one regex pattern per line&#10;e.g.:&#10;^\\s*(if|else)\\b&#10;^\\s*(while)\\b" required></textarea>
+            <div class="help-text">Regex patterns (one per line). Multiple patterns create an array.</div>
         </div>
 
-        <div class="form-group">
-            <label for="borderRadius">Border Radius</label>
-            <input type="text" id="borderRadius" value="${data.borderRadius}" placeholder="4px">
-        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="flagsInput">Regex Flags</label>
+                <input type="text" id="flagsInput" placeholder="gm" pattern="[gimsuvy]*">
+                <div class="help-text">Optional: g (global), m (multiline), i (case-insensitive). Defaults to 'gm'</div>
+            </div>
 
-        <div class="preview">
-            <h4>Preview</h4>
-            <div class="preview-text" id="previewText">Sample highlighted text</div>
+            <div class="form-group">
+                <div class="checkbox-group">
+                    <input type="checkbox" id="enabledCheckbox" checked>
+                    <label for="enabledCheckbox" style="margin: 0;">Enabled</label>
+                </div>
+                <div class="help-text">Disable to turn off this rule temporarily</div>
+            </div>
         </div>
+    </div>
 
-        <div class="button-group">
-            <button type="submit">Save Rule</button>
-            <button type="button" class="secondary" id="randomColorBtn">Random Colors</button>
-            <button type="button" class="secondary" id="cancelBtn">Cancel</button>
-        </div>
-    </form>
+    <div class="button-group">
+        <button type="button" class="secondary" id="cancelBtn">Cancel</button>
+        <button type="submit" id="saveBtn">Save Rule</button>
+    </div>
 
+    <script type="application/json" id="ruleDataScript">${data.ruleJson}</script>
     <script>
         const vscode = acquireVsCodeApi();
-        const form = document.getElementById('ruleForm');
-        const preview = document.getElementById('previewText');
+        const errorMsg = document.getElementById('errorMsg');
         
-        // Update preview
-        function updatePreview() {
-            const bg = document.getElementById('backgroundColor').value;
-            const border = document.getElementById('border').value;
-            const borderRadius = document.getElementById('borderRadius').value;
-            
-            preview.style.backgroundColor = bg;
-            preview.style.border = border;
-            preview.style.borderRadius = borderRadius;
+        // Form fields
+        const ruleKeyInput = document.getElementById('ruleKey');
+        const nameInput = document.getElementById('name');
+        const filePatternSelect = document.getElementById('filePattern');
+        const decorationSelect = document.getElementById('decoration');
+        const patternTextarea = document.getElementById('patternTextarea');
+        const flagsInput = document.getElementById('flagsInput');
+        const enabledCheckbox = document.getElementById('enabledCheckbox');
+        
+        const saveBtn = document.getElementById('saveBtn');
+        const cancelBtn = document.getElementById('cancelBtn');
+        
+        // Store rule data in window object
+        window.ruleData = JSON.parse(document.getElementById('ruleDataScript').textContent);
+
+        function showError(msg) {
+            errorMsg.textContent = msg;
+            errorMsg.style.display = 'block';
         }
 
-        // Sync color picker with text input
-        document.getElementById('bgColorPicker').addEventListener('input', (e) => {
-            const hex = e.target.value;
-            const rgba = hexToRgba(hex, 0.3);
-            document.getElementById('backgroundColor').value = rgba;
-            updatePreview();
-        });
-
-        // Update preview on input
-        ['backgroundColor', 'border', 'borderRadius'].forEach(id => {
-            document.getElementById(id).addEventListener('input', updatePreview);
-        });
-
-        // Convert hex to rgba
-        function hexToRgba(hex, alpha) {
-            const r = parseInt(hex.slice(1, 3), 16);
-            const g = parseInt(hex.slice(3, 5), 16);
-            const b = parseInt(hex.slice(5, 7), 16);
-            return \`rgba(\${r},\${g},\${b},\${alpha})\`;
+        function hideError() {
+            errorMsg.style.display = 'none';
         }
 
-        // Form submission
-        form.addEventListener('submit', (e) => {
+        // Load initial data from ruleJson
+        function loadFromJson() {
+            try {
+                const json = window.ruleData;
+                nameInput.value = json.name || '';
+                filePatternSelect.value = json.file_pattern || '';
+                decorationSelect.value = json.decoration || '';
+                
+                // Handle pattern - convert array back to newline-separated
+                if (Array.isArray(json.pattern)) {
+                    patternTextarea.value = json.pattern.join('\n');
+                } else {
+                    patternTextarea.value = json.pattern || '';
+                }
+                
+                flagsInput.value = json.flags || '';
+                enabledCheckbox.checked = json.enabled !== false;
+                hideError();
+            } catch (e) {
+                console.error('Failed to load JSON:', e);
+            }
+        }
+
+        saveBtn.addEventListener('click', (e) => {
             e.preventDefault();
+            hideError();
+
+            // Validate required fields
+            if (!nameInput.value.trim()) {
+                showError('Please enter a rule name');
+                return;
+            }
+            if (!filePatternSelect.value) {
+                showError('Please select a file pattern');
+                return;
+            }
+            if (!patternTextarea.value.trim()) {
+                showError('Please enter at least one pattern');
+                return;
+            }
+            if (!decorationSelect.value) {
+                showError('Please select a decoration');
+                return;
+            }
+
+            // Build the rule JSON
+            const patterns = patternTextarea.value
+                .split('\n')
+                .map((p: string) => p.trim())
+                .filter((p: string) => p);
             
-            const formData = {
-                mode: '${data.mode}',
-                fileConfigKey: document.getElementById('fileConfigKey').value,
-                ruleKey: document.getElementById('ruleKey').value,
-                name: document.getElementById('name').value,
-                pattern: document.getElementById('pattern').value,
-                flags: document.getElementById('flags').value,
-                backgroundColor: document.getElementById('backgroundColor').value,
-                border: document.getElementById('border').value,
-                borderRadius: document.getElementById('borderRadius').value
+            const ruleJson = {
+                name: nameInput.value,
+                file_pattern: filePatternSelect.value,
+                pattern: patterns.length > 1 ? patterns : (patterns[0] || '.'),
+                flags: flagsInput.value,
+                decoration: decorationSelect.value,
+                enabled: enabledCheckbox.checked
             };
 
             vscode.postMessage({
                 command: 'save',
-                data: formData
+                data: {
+                    mode: '${data.mode}',
+                    ruleKey: ruleKeyInput.value,
+                    ruleJson: JSON.stringify(ruleJson)
+                }
             });
         });
 
-        // Random color button
-        document.getElementById('randomColorBtn').addEventListener('click', () => {
-            vscode.postMessage({ command: 'randomColor' });
-        });
-
-        // Cancel button
-        document.getElementById('cancelBtn').addEventListener('click', () => {
+        cancelBtn.addEventListener('click', () => {
             vscode.postMessage({ command: 'cancel' });
         });
 
-        // Listen for color updates from extension
-        window.addEventListener('message', event => {
-            const message = event.data;
-            if (message.command === 'updateColors') {
-                document.getElementById('backgroundColor').value = message.colors.backgroundColor || '';
-                document.getElementById('border').value = message.colors.border || '';
-                document.getElementById('borderRadius').value = message.colors.borderRadius || '4px';
-                updatePreview();
-            }
-        });
-
-        // Initial preview
-        updatePreview();
+        // Load initial data
+        loadFromJson();
     </script>
 </body>
 </html>`;

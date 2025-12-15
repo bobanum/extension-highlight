@@ -1,0 +1,16 @@
+{
+  "file_js_custom": {
+    "rules": {
+      "html_ingredients": {
+        "name": "Test",
+        "pattern": "html_ingredients",
+        "flags": "gm",
+        "decoration": {
+          "backgroundColor": "hsla(169, 98%, 49%, 0.3)",
+          "border": "1px solid hsl(169, 98%, 29%)",
+          "borderRadius": "4px"
+        }
+      }
+    }
+  }
+}

@@ -45,70 +45,24 @@ export class HighlightTreeProvider implements vscode.TreeDataProvider<HighlightI
 
     getChildren(element?: HighlightItem): Thenable<HighlightItem[]> {
         if (!element) {
-            // Root level - show file configs
+            // Root level - show all rules
             const config = this.configManager.getConfig();
-            if (!config) {
+            if (!config || !config.rules) {
                 return Promise.resolve([]);
             }
 
-            // Calculate total matches for each file config
             const activeEditor = vscode.window.activeTextEditor;
-            const items = Object.keys(config).map(key => {
-                let totalMatches = 0;
-                if (activeEditor && this.highlightManager) {
-                    const fileConfig = config[key];
-                    for (const ruleKey of Object.keys(fileConfig.rules)) {
-                        totalMatches += this.highlightManager.getMatchCount(
-                            activeEditor.document.uri.toString(),
-                            key,
-                            ruleKey
-                        );
-                    }
-                }
-                
-                return new HighlightItem(
-                    key,
-                    key,
-                    vscode.TreeItemCollapsibleState.Collapsed,
-                    'fileConfig',
-                    undefined,
-                    true,
-                    undefined,
-                    totalMatches
-                );
-            });
-            
-            return Promise.resolve(items);
-        } else if (element.contextValue === 'fileConfig') {
-            // Show rules for this file config
-            const config = this.configManager.getConfig();
-            if (!config || !config[element.ruleKey]) {
-                return Promise.resolve([]);
-            }
-
-            const fileConfig = config[element.ruleKey];
             const items: HighlightItem[] = [];
             
-            for (const [ruleKey, ruleData] of Object.entries(fileConfig.rules)) {
-                let rule: Rule;
-                if (typeof ruleData === 'string') {
-                    const resolved = this.configManager.resolveReference(ruleData);
-                    if (!resolved) {continue;}
-                    rule = resolved as Rule;
-                } else {
-                    rule = ruleData as Rule;
-                }
-                
-                const displayName = rule.name || ruleKey;
-                const isExpanded = this.expandedRules.has(`${element.ruleKey}/${ruleKey}`);
+            for (const [ruleKey, ruleData] of Object.entries(config.rules)) {
+                const displayName = ruleData.name || ruleKey;
+                const isExpanded = this.expandedRules.has(ruleKey);
                 
                 // Get match count for active editor
                 let matchCount = 0;
-                const activeEditor = vscode.window.activeTextEditor;
                 if (activeEditor && this.highlightManager) {
                     matchCount = this.highlightManager.getMatchCount(
                         activeEditor.document.uri.toString(),
-                        element.ruleKey,
                         ruleKey
                     );
                 }
@@ -118,8 +72,8 @@ export class HighlightTreeProvider implements vscode.TreeDataProvider<HighlightI
                     ruleKey,
                     isExpanded ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed,
                     'rule',
-                    element.ruleKey,
-                    rule.enabled !== false,
+                    undefined,
+                    ruleData.enabled !== false,
                     undefined,
                     matchCount
                 );
@@ -127,77 +81,71 @@ export class HighlightTreeProvider implements vscode.TreeDataProvider<HighlightI
             }
             
             return Promise.resolve(items);
-        } else if (element.contextValue === 'rule' && element.parentKey) {
+        } else if (element.contextValue === 'rule') {
             // Show rule details as editable fields
             const config = this.configManager.getConfig();
-            if (!config || !config[element.parentKey]) {
+            if (!config || !config.rules || !config.rules[element.ruleKey]) {
                 return Promise.resolve([]);
             }
 
-            const rule = config[element.parentKey].rules[element.ruleKey];
-            if (!rule || typeof rule === 'string') {
-                return Promise.resolve([]);
-            }
-
+            const ruleData = config.rules[element.ruleKey];
             const items: HighlightItem[] = [];
             
             // Pattern field
-            const patternValue = Array.isArray(rule.pattern) ? rule.pattern.join(', ') : rule.pattern;
+            const patternValue = Array.isArray(ruleData.pattern) ? ruleData.pattern.join(', ') : ruleData.pattern;
             items.push(new HighlightItem(
                 `Pattern: ${patternValue.substring(0, 50)}${patternValue.length > 50 ? '...' : ''}`,
                 'pattern',
                 vscode.TreeItemCollapsibleState.None,
                 'ruleField',
-                element.parentKey,
+                undefined,
                 true,
                 element.ruleKey
             ));
 
             // Flags field
             items.push(new HighlightItem(
-                `Flags: ${rule.flags || 'gm'}`,
+                `Flags: ${ruleData.flags || 'gm'}`,
                 'flags',
                 vscode.TreeItemCollapsibleState.None,
                 'ruleField',
-                element.parentKey,
+                undefined,
                 true,
                 element.ruleKey
             ));
 
-            // Decoration preview
-            const decoration = typeof rule.decoration === 'string' ? null : rule.decoration;
-            if (decoration) {
-                items.push(new HighlightItem(
-                    `Background: ${decoration.backgroundColor || 'none'}`,
-                    'backgroundColor',
-                    vscode.TreeItemCollapsibleState.None,
-                    'ruleField',
-                    element.parentKey,
-                    true,
-                    element.ruleKey
-                ));
+            // File pattern field
+            items.push(new HighlightItem(
+                `File Pattern: ${ruleData.file_pattern}`,
+                'file_pattern',
+                vscode.TreeItemCollapsibleState.None,
+                'ruleField',
+                undefined,
+                true,
+                element.ruleKey
+            ));
 
-                items.push(new HighlightItem(
-                    `Border: ${decoration.border || 'none'}`,
-                    'border',
-                    vscode.TreeItemCollapsibleState.None,
-                    'ruleField',
-                    element.parentKey,
-                    true,
-                    element.ruleKey
-                ));
-            }
+            // Decoration field
+            const decorationName = typeof ruleData.decoration === 'string' ? ruleData.decoration : 'custom';
+            items.push(new HighlightItem(
+                `Decoration: ${decorationName}`,
+                'decoration',
+                vscode.TreeItemCollapsibleState.None,
+                'ruleField',
+                undefined,
+                true,
+                element.ruleKey
+            ));
 
             // Action buttons
-            const parentRule = config[element.parentKey].rules[element.ruleKey];
-            const isEnabled = typeof parentRule === 'object' ? parentRule.enabled !== false : true;
+            const isEnabled = ruleData.enabled !== false;
             
             items.push(new HighlightItem(
                 'Edit in Dialog',
                 'edit-action',
                 vscode.TreeItemCollapsibleState.None,
                 'ruleAction',
-                element.parentKey,
+                undefined,
                 true,
                 element.ruleKey
             ));
@@ -207,7 +155,7 @@ export class HighlightTreeProvider implements vscode.TreeDataProvider<HighlightI
                 'edit-json-action',
                 vscode.TreeItemCollapsibleState.None,
                 'ruleAction',
-                element.parentKey,
+                undefined,
                 true,
                 element.ruleKey
             ));
@@ -217,7 +165,7 @@ export class HighlightTreeProvider implements vscode.TreeDataProvider<HighlightI
                 'toggle-action',
                 vscode.TreeItemCollapsibleState.None,
                 'ruleAction',
-                element.parentKey,
+                undefined,
                 true,
                 element.ruleKey
             ));
@@ -227,7 +175,7 @@ export class HighlightTreeProvider implements vscode.TreeDataProvider<HighlightI
                 'delete-action',
                 vscode.TreeItemCollapsibleState.None,
                 'ruleAction',
-                element.parentKey,
+                undefined,
                 true,
                 element.ruleKey
             ));
@@ -279,28 +227,28 @@ export class HighlightItem extends vscode.TreeItem {
                 this.command = {
                     command: 'codeHighlightEvaluator.editRuleInDialog',
                     title: 'Edit Rule',
-                    arguments: [parentKey, ownerRuleKey]
+                    arguments: [ownerRuleKey]
                 };
             } else if (ruleKey === 'edit-json-action') {
                 this.iconPath = new vscode.ThemeIcon('code');
                 this.command = {
                     command: 'codeHighlightEvaluator.editRuleJSON',
                     title: 'Edit JSON',
-                    arguments: [parentKey, ownerRuleKey]
+                    arguments: [ownerRuleKey]
                 };
             } else if (ruleKey === 'toggle-action') {
                 this.iconPath = new vscode.ThemeIcon('eye');
                 this.command = {
                     command: 'codeHighlightEvaluator.toggleRuleFromTree',
                     title: 'Toggle Rule',
-                    arguments: [parentKey, ownerRuleKey]
+                    arguments: [ownerRuleKey]
                 };
             } else if (ruleKey === 'delete-action') {
                 this.iconPath = new vscode.ThemeIcon('trash');
                 this.command = {
                     command: 'codeHighlightEvaluator.deleteRuleFromTree',
                     title: 'Delete Rule',
-                    arguments: [parentKey, ownerRuleKey]
+                    arguments: [ownerRuleKey]
                 };
             }
         }

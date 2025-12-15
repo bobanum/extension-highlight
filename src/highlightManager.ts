@@ -41,67 +41,81 @@ export class HighlightManager {
         this.matchCounts.clear();
 
         const config = this.configManager.getConfig();
-        if (!config) {
+        if (!config || !config.rules) {
             return;
         }
 
         const document = editor.document;
         const text = document.getText();
+        const filePatterns = config.file_patterns || {};
 
-        // Find matching file configurations
-        for (const [configKey, fileConfig] of Object.entries(config)) {
-            if (!this.fileMatcher.matchesConfig(document, fileConfig, this.workspaceRoot)) {
+        // Apply each rule
+        for (const [ruleKey, ruleData] of Object.entries(config.rules)) {
+            const filePatternKey = ruleData.file_pattern;
+            const filePattern = filePatterns[filePatternKey];
+
+            // Check if this file matches the pattern
+            if (filePattern && !this.fileMatchesPattern(document, filePattern)) {
                 continue;
             }
 
-            // Apply rules for this configuration
-            for (const [ruleKey, rule] of Object.entries(fileConfig.rules)) {
-                const resolvedRule = this.resolveRule(rule, configKey, ruleKey);
-                if (resolvedRule && resolvedRule.enabled !== false) {
-                    await this.applyRule(editor, text, resolvedRule, configKey, ruleKey);
-                }
+            if (ruleData.enabled !== false) {
+                await this.applyRule(editor, text, ruleData, config.decorations || {}, ruleKey);
             }
         }
     }
 
-    private resolveRule(rule: Rule | string, configKey: string, ruleKey: string): Rule | null {
-        if (typeof rule === 'string') {
-            // Reference to another rule
-            return this.configManager.resolveReference(rule);
-        }
-
-        if (typeof rule.decoration === 'string') {
-            // Reference in decoration
-            const resolvedRule = this.configManager.resolveReference(rule.decoration);
-            if (resolvedRule && typeof resolvedRule.decoration !== 'string') {
-                return {
-                    ...rule,
-                    decoration: resolvedRule.decoration
-                };
+    private fileMatchesPattern(document: vscode.TextDocument, filePattern: any): boolean {
+        const filePath = document.uri.fsPath;
+        const relativePath = filePath.replace(this.workspaceRoot, '').replace(/\\/g, '/');
+        
+        if (filePattern.pattern) {
+            const regex = new RegExp(filePattern.pattern);
+            if (!regex.test(filePath)) {
+                return false;
             }
         }
 
-        return rule;
+        if (filePattern.directory) {
+            const dirRegex = new RegExp(filePattern.directory);
+            if (!dirRegex.test(relativePath)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private async applyRule(
         editor: vscode.TextEditor,
         text: string,
-        rule: Rule,
-        configKey: string,
+        ruleData: any,
+        decorations: any,
         ruleKey: string
     ): Promise<void> {
         try {
+            // Resolve decoration
+            let decorationStyle: DecorationStyle = {};
+            
+            if (typeof ruleData.decoration === 'string') {
+                const decorationName = ruleData.decoration;
+                if (decorations[decorationName]) {
+                    decorationStyle = decorations[decorationName];
+                }
+            } else if (typeof ruleData.decoration === 'object') {
+                decorationStyle = ruleData.decoration;
+            }
+
             const decorationType = this.getOrCreateDecorationType(
-                `${configKey}-${ruleKey}`,
-                rule.decoration as DecorationStyle
+                ruleKey,
+                decorationStyle
             );
 
             const ranges: vscode.Range[] = [];
-            const flags = rule.flags || 'g';
+            const flags = ruleData.flags || 'g';
             
             // Handle pattern as array or string
-            const patterns = Array.isArray(rule.pattern) ? rule.pattern : [rule.pattern];
+            const patterns = Array.isArray(ruleData.pattern) ? ruleData.pattern : [ruleData.pattern];
             
             for (const pattern of patterns) {
                 const regex = new RegExp(pattern, flags);
@@ -138,10 +152,10 @@ export class HighlightManager {
             this.activeDecorations.get(editorKey)!.push(decorationType);
             
             // Store match count
-            const matchKey = `${editorKey}:${configKey}:${ruleKey}`;
+            const matchKey = `${editorKey}:${ruleKey}`;
             this.matchCounts.set(matchKey, ranges.length);
         } catch (error) {
-            console.error(`Failed to apply rule ${rule.name}:`, error);
+            console.error(`Failed to apply rule ${ruleKey}:`, error);
         }
     }
 

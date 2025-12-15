@@ -10,16 +10,13 @@ export class JsonEditorProvider {
         private onUpdate: () => void
     ) {}
 
-    public async showJsonEditor(fileKey: string, ruleKey: string): Promise<void> {
+    public async showJsonEditor(ruleKey: string): Promise<void> {
         const config = this.configManager.getConfig();
-        if (!config || !config[fileKey]) {
+        if (!config || !config.rules || !config.rules[ruleKey]) {
             return;
         }
 
-        const rule = config[fileKey].rules[ruleKey];
-        if (!rule || typeof rule === 'string') {
-            return;
-        }
+        const rule = config.rules[ruleKey];
 
         // Create or show panel
         if (this.panel) {
@@ -44,14 +41,14 @@ export class JsonEditorProvider {
         this.panel.title = `Edit JSON: ${rule.name || ruleKey}`;
 
         // Set HTML content
-        this.panel.webview.html = this.getHtmlContent(rule, fileKey, ruleKey);
+        this.panel.webview.html = this.getHtmlContent(rule, ruleKey);
 
         // Handle messages from webview
         this.panel.webview.onDidReceiveMessage(
             async message => {
                 switch (message.command) {
                     case 'save':
-                        await this.saveRule(fileKey, ruleKey, message.json);
+                        await this.saveRule(ruleKey, message.json);
                         break;
                     case 'cancel':
                         this.panel?.dispose();
@@ -61,17 +58,17 @@ export class JsonEditorProvider {
         );
     }
 
-    private async saveRule(fileKey: string, ruleKey: string, jsonString: string): Promise<void> {
+    private async saveRule(ruleKey: string, jsonString: string): Promise<void> {
         try {
             const updatedRule = JSON.parse(jsonString);
             
             this.configManager.updateRule(
-                fileKey,
                 ruleKey,
                 updatedRule.name,
+                updatedRule.file_pattern,
                 updatedRule.pattern,
                 updatedRule.flags || 'gm',
-                typeof updatedRule.decoration === 'string' ? {} : updatedRule.decoration
+                updatedRule.decoration
             );
 
             this.onUpdate();
@@ -82,7 +79,7 @@ export class JsonEditorProvider {
         }
     }
 
-    private getHtmlContent(rule: any, fileKey: string, ruleKey: string): string {
+    private getHtmlContent(rule: any, ruleKey: string): string {
         const ruleJSON = JSON.stringify(rule, null, 2);
         
         return `<!DOCTYPE html>

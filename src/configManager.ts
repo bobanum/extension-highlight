@@ -21,17 +21,28 @@ interface Rule {
     enabled?: boolean;
 }
 
-interface FileConfig {
-    extension?: string;
+interface FilePattern {
     pattern?: string;
-    exclude?: string[];
     directory?: string;
-    depth?: number;
-    rules: { [key: string]: Rule | string };
+}
+
+interface RuleDefinition {
+    name?: string;
+    file_pattern: string;
+    pattern: string | string[];
+    flags?: string;
+    decoration: string | DecorationStyle;
+    enabled?: boolean;
+}
+
+interface DecorationDefinition {
+    [key: string]: DecorationStyle;
 }
 
 interface HighlightConfig {
-    [key: string]: FileConfig;
+    file_patterns?: { [key: string]: FilePattern };
+    rules: { [key: string]: RuleDefinition };
+    decorations?: DecorationDefinition;
 }
 
 export class ConfigManager {
@@ -54,14 +65,13 @@ export class ConfigManager {
     public async loadConfig(): Promise<boolean> {
         try {
             if (!fs.existsSync(this.configPath)) {
-                console.log('Config file not found, creating default config');
-                this.config = {};
-                await this.saveConfig();
+                console.log('Config file not found');
+                this.config = { rules: {} };
                 return false;
             }
 
             const content = fs.readFileSync(this.configPath, 'utf8');
-            this.config = JSON.parse(content);
+            this.config = JSON.parse(content) as HighlightConfig;
             return true;
         } catch (error) {
             vscode.window.showErrorMessage(`Failed to load highlight config: ${error}`);
@@ -71,6 +81,11 @@ export class ConfigManager {
 
     public async saveConfig(): Promise<void> {
         try {
+            // Ensure directory exists before writing
+            const dir = path.dirname(this.configPath);
+            if (!fs.existsSync(dir)) {
+                fs.mkdirSync(dir, { recursive: true });
+            }
             const content = JSON.stringify(this.config, null, 2);
             fs.writeFileSync(this.configPath, content, 'utf8');
         } catch (error) {
@@ -83,13 +98,21 @@ export class ConfigManager {
             this.watcher.close();
         }
 
-        this.watcher = fs.watch(this.configPath, (eventType) => {
-            if (eventType === 'change') {
-                this.loadConfig().then(() => {
-                    this.onConfigChangeEmitter.fire();
-                });
-            }
-        });
+        // Watch the directory instead of the file, so we can detect creation
+        const dir = path.dirname(this.configPath);
+        const configFileName = path.basename(this.configPath);
+        
+        try {
+            this.watcher = fs.watch(dir, (eventType, filename) => {
+                if (filename === configFileName) {
+                    this.loadConfig().then(() => {
+                        this.onConfigChangeEmitter.fire();
+                    });
+                }
+            });
+        } catch (error) {
+            console.error(`Failed to watch config directory: ${error}`);
+        }
     }
 
     public getConfig(): HighlightConfig | null {
@@ -116,25 +139,24 @@ export class ConfigManager {
     }
 
     public async addRule(
-        fileConfigKey: string,
         ruleKey: string,
         ruleName: string,
+        filePattern: string,
         pattern: string | string[],
         flags: string,
-        decoration: DecorationStyle
+        decoration: string | DecorationStyle
     ): Promise<void> {
         if (!this.config) {
-            this.config = {};
+            this.config = { rules: {} };
         }
 
-        if (!this.config[fileConfigKey]) {
-            this.config[fileConfigKey] = {
-                rules: {}
-            };
+        if (!this.config.rules) {
+            this.config.rules = {};
         }
 
-        this.config[fileConfigKey].rules[ruleKey] = {
+        this.config.rules[ruleKey] = {
             name: ruleName,
+            file_pattern: filePattern,
             pattern,
             flags,
             decoration
@@ -144,48 +166,45 @@ export class ConfigManager {
         this.onConfigChangeEmitter.fire();
     }
 
-    public async deleteRule(fileConfigKey: string, ruleKey: string): Promise<void> {
-        if (!this.config || !this.config[fileConfigKey]) {
+    public async deleteRule(ruleKey: string): Promise<void> {
+        if (!this.config || !this.config.rules) {
             return;
         }
 
-        delete this.config[fileConfigKey].rules[ruleKey];
+        delete this.config.rules[ruleKey];
         await this.saveConfig();
         this.onConfigChangeEmitter.fire();
     }
 
-    public async toggleRule(fileConfigKey: string, ruleKey: string): Promise<void> {
-        if (!this.config || !this.config[fileConfigKey] || !this.config[fileConfigKey].rules[ruleKey]) {
+    public async toggleRule(ruleKey: string): Promise<void> {
+        if (!this.config || !this.config.rules || !this.config.rules[ruleKey]) {
             return;
         }
 
-        const rule = this.config[fileConfigKey].rules[ruleKey];
-        if (typeof rule === 'string') {
-            return; // Cannot toggle referenced rules
-        }
-
+        const rule = this.config.rules[ruleKey];
         rule.enabled = rule.enabled === false ? true : false;
         await this.saveConfig();
         this.onConfigChangeEmitter.fire();
     }
 
     public async updateRule(
-        fileConfigKey: string,
         ruleKey: string,
         ruleName: string,
+        filePattern: string,
         pattern: string | string[],
         flags: string,
-        decoration: DecorationStyle
+        decoration: string | DecorationStyle
     ): Promise<void> {
-        if (!this.config || !this.config[fileConfigKey]) {
+        if (!this.config || !this.config.rules || !this.config.rules[ruleKey]) {
             return;
         }
 
-        const existingRule = this.config[fileConfigKey].rules[ruleKey];
-        const enabled = typeof existingRule === 'object' ? existingRule.enabled : true;
+        const existingRule = this.config.rules[ruleKey];
+        const enabled = existingRule.enabled;
 
-        this.config[fileConfigKey].rules[ruleKey] = {
+        this.config.rules[ruleKey] = {
             name: ruleName,
+            file_pattern: filePattern,
             pattern,
             flags,
             decoration,
