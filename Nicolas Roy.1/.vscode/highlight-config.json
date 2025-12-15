@@ -1,45 +1,41 @@
 {
   "file_patterns": {
-    "js_files": {
+    "JS files": {
       "pattern": ".*\\.(js|ts)$",
       "directory": "src/.*"
     },
-    "css_files": {
+    "CSS files": {
       "pattern": ".*\\.css$",
       "directory": "css/.*"
     }
   },
   "rules": {
     "Conditionals": {
-      "file_pattern": "js_files",
+      "file_pattern": "JS files",
       "pattern": "^\\s*(if|else if|else|switch)\\b",
-      "flags": "gm",
-      "decoration": "highlight_yellow",
+      "decoration": "Highlight yellow",
       "enabled": true
     },
     "Function Names": {
-      "file_pattern": "js_files",
+      "file_pattern": "JS files",
       "pattern": "function\\s+(\\w+)",
-      "flags": "gm",
-      "decoration": "highlight_green"
+      "decoration": "Highlight green"
     },
     "While Loops": {
-      "file_pattern": "js_files",
+      "file_pattern": "JS files",
       "pattern": "^(\\s*)(while)\\b(.*)$",
-      "flags": "gm",
-      "decoration": "highlight_pink"
+      "decoration": "Highlight pink"
     },
     "!important Declarations": {
-      "file_pattern": "css_files",
+      "file_pattern": "CSS files",
       "pattern": [
         "!important"
       ],
-      "flags": "gm",
       "decoration": "highlight(240)"
     },
-    "properties": {
+    "CSS Properties": {
       "name": "CSS Properties",
-      "file_pattern": "css_files",
+      "file_pattern": "CSS files",
       "pattern": [
         "file_pattern",
         "(color):",
@@ -47,28 +43,27 @@
         "(font(-size|-family)?):",
         "(width|height):"
       ],
-      "flags": "gm",
-      "decoration": "highlight_blue",
+      "decoration": "Highlight blue",
       "enabled": true
     }
   },
   "decorations": {
-    "highlight_yellow": {
+    "Highlight yellow": {
       "backgroundColor": "rgba(255, 255, 0, 0.3)",
       "border": "1px solid yellow",
       "borderRadius": "4px"
     },
-    "highlight_pink": {
+    "Highlight pink": {
       "backgroundColor": "rgba(255, 192, 203, 0.3)",
       "border": "1px solid pink",
       "borderRadius": "4px"
     },
-    "highlight_green": {
+    "Highlight green": {
       "backgroundColor": "rgba(144, 238, 144, 0.3)",
       "border": "1px solid green",
       "borderRadius": "4px"
     },
-    "highlight_blue": {
+    "Highlight blue": {
       "backgroundColor": "rgba(173, 216, 230, 0.3)",
       "border": "1px solid blue",
       "borderRadius": "4px"

@@ -201,6 +201,7 @@ export class RuleFormProvider {
 
     private getWebviewContent(data: any): string {
         const ruleData = typeof data.ruleJson === 'string' ? JSON.parse(data.ruleJson) : data.ruleJson;
+        const filePatternOptions = data.filePatterns.map((f: string) => `<option value="${f}">${f}</option>`).join('');
         const decorationOptions = data.decorations.map((d: string) => `<option value="${d}">${d}</option>`).join('');
 
         return `<!DOCTYPE html>
@@ -215,28 +216,38 @@ export class RuleFormProvider {
             color: var(--vscode-foreground);
             font-family: var(--vscode-font-family);
             font-size: var(--vscode-font-size);
+            display: grid;
+            grid-template-columns: auto 1fr;
         }
-        h2 { margin-top: 0; }
+        h2 { 
+            margin-top: 0; 
+            grid-column: 1/-1;
+        }
         .form-group {
             margin-bottom: 15px;
-            display: flex;
-            flex-direction: column;
+            display: grid;
+            grid-template-columns: subgrid;
+            grid-column: 1/-1;
         }
         label {
             margin-bottom: 5px;
             font-weight: 500;
+            grid-row-end: span 2;
         }
         input, select, textarea {
             padding: 8px;
             background: var(--vscode-input-background);
             color: var(--vscode-input-foreground);
-            border: 1px solid var(--vscode-input-border);
+            border: 1px solid var(--vscode-input-foreground);
             border-radius: 2px;
             font-family: inherit;
             font-size: inherit;
         }
         input:focus, select:focus, textarea:focus {
             outline: 1px solid var(--vscode-focusBorder);
+        }
+        input[type="range"] {
+            padding: 0;
         }
         textarea {
             resize: vertical;
@@ -252,6 +263,10 @@ export class RuleFormProvider {
             gap: 10px;
             justify-content: flex-end;
             margin-top: 20px;
+            grid-column: 1/-1;
+            position: sticky;
+            bottom: 10px;
+            background: var(--vscode-editor-background);
         }
         button {
             padding: 8px 16px;
@@ -277,6 +292,30 @@ export class RuleFormProvider {
             margin-bottom: 15px;
             display: none;
         }
+        #decoration-preview {
+            margin-top: 10px;
+            padding: 5px 10px;
+            border-radius: var(--border-radius);
+            background-color: var(--background-color);
+            color: var(--foreground-color);
+            font-weight: 600;
+            display: inline-block;
+        }
+        fieldset {
+            border: 1px solid var(--vscode-input-foreground);
+            padding: 10px;
+            margin-bottom: 15px;
+            border-radius: 2px;
+            grid-column: 1/-1;
+            display: grid;
+            grid-template-columns: inherit;
+            gap: inherit;
+        }
+        legend {
+            padding: 0 5px;
+            font-weight: 500;
+            font-size: 1.2em;
+        }
     </style>
 </head>
 <body>
@@ -290,14 +329,11 @@ export class RuleFormProvider {
     </div>
 
     <div class="form-group">
-        <label for="name">Rule Name *</label>
-        <input type="text" id="name" placeholder="Human readable name">
-        <div class="help-text">Display name for the rule</div>
-    </div>
-
-    <div class="form-group">
         <label for="filePattern">File Pattern *</label>
-        <input type="text" id="filePattern" placeholder="e.g., file_js_global">
+        <select id="filePattern" required>
+            <option value="">-- Select file pattern --</option>
+            ${filePatternOptions}
+        </select>
         <div class="help-text">File pattern key to apply this rule to</div>
     </div>
 
@@ -312,10 +348,50 @@ export class RuleFormProvider {
         <select id="decoration">
             <option value="">-- Select decoration --</option>
             ${decorationOptions}
+            <option value="_create_">-- Create decoration --</option>
         </select>
         <div class="help-text">Select a decoration style to apply</div>
     </div>
 
+    <fieldset id="createDecorationGroup" style="display: grid;">
+    <legend>Create Decoration</legend>
+    <div class="form-group">
+        <label for="decorationName">Decoration Name</label>
+        <input type="text" id="decorationName" placeholder="e.g., My Decoration" />
+        <div class="help-text">The name of the decoration</div>
+    </div>
+    <div class="form-group">
+        <label for="hue">Decoration Hue</label>
+        <input type="range" id="hue" min="0" max="360" step="15" />
+        <div class="help-text">The hue of the decoration (0-360 degrees)</div>
+    </div>
+    <div class="form-group">
+        <label for="saturation">Decoration Saturation</label>
+        <input type="range" id="saturation" min="50" max="100" step="5" />
+        <div class="help-text">The saturation of the decoration (0-100%)</div>
+    </div>
+    <div class="form-group">
+        <label for="background-color">Background Color</label>
+        <input type="text" id="background-color" value="hsl(var(--hue), 98%, 50%, 0.3)" />
+        <div class="help-text">The background color of the decoration</div>
+    </div>
+    <div class="form-group">
+        <label for="border-color">Border Color</label>
+        <input type="text" id="border-color" value="hsl(var(--hue), var(--saturation), 50%)" />
+        <div class="help-text">The border color of the decoration</div>
+    </div>
+    <div class="form-group">
+        <label for="border-radius">Border Radius</label>
+        <input type="range" id="border-radius" min="0" max="10" step="1" />
+        <div class="help-text">The border radius of the decoration (0-10 pixels)</div>
+    </div>
+    <div class="buttons">
+        <span id="decoration-preview">Sample</span>
+        <button type="button" class="secondary" id="cancel-decoration">Cancel</button>
+        <button type="button" id="create-decoration">Create</button>
+    </div>
+    </fieldset>
+    
     <div class="buttons">
         <button type="button" class="secondary" id="cancel">Cancel</button>
         <button type="button" id="save">Save</button>
@@ -326,15 +402,41 @@ export class RuleFormProvider {
         const rule = ${JSON.stringify(ruleData)};
 
         // Populate form
-        document.getElementById('ruleKey').value = rule.name || '';
-        document.getElementById('name').value = rule.name || '';
+        document.getElementById('ruleKey').value = rule.ruleKey || '${data.ruleKey || ''}';
         document.getElementById('filePattern').value = rule.file_pattern || '';
         document.getElementById('pattern').value = Array.isArray(rule.pattern) ? rule.pattern.join('\\n') : (rule.pattern || '');
         
-        // Handle decoration - set dropdown value
-        if (rule.decoration && typeof rule.decoration === 'string') {
-            document.getElementById('decoration').value = rule.decoration;
+        // Handle decoration - set dropdown value or show custom decoration area
+        if (rule.decoration) {
+            if (typeof rule.decoration === 'string') {
+                document.getElementById('decoration').value = rule.decoration;
+            } else {
+                // Custom decoration object
+                document.getElementById('useCustomDecoration').checked = true;
+                document.getElementById('customDecoration').style.display = '';
+                document.getElementById('customDecoration').value = JSON.stringify(rule.decoration, null, 2);
+                document.getElementById('createDecorationGroup').style.display = '';
+            }
         }
+
+        // Handle decoration dropdown change
+        document.getElementById('decoration').addEventListener('change', (e) => {
+            if (e.target.value === '_create_') {
+                document.getElementById('createDecorationGroup').style.display = '';
+                document.getElementById('useCustomDecoration').checked = true;
+                document.getElementById('customDecoration').style.display = '';
+                document.getElementById('customDecoration').focus();
+            } else {
+                document.getElementById('createDecorationGroup').style.display = 'none';
+                document.getElementById('useCustomDecoration').checked = false;
+                document.getElementById('customDecoration').style.display = 'none';
+            }
+        });
+
+        // Toggle custom decoration input
+        document.getElementById('useCustomDecoration').addEventListener('change', (e) => {
+            document.getElementById('customDecoration').style.display = e.target.checked ? 'block' : 'none';
+        });
 
         document.getElementById('cancel').addEventListener('click', () => {
             vscode.postMessage({ command: 'cancel' });
@@ -344,18 +446,43 @@ export class RuleFormProvider {
             const error = document.getElementById('error');
             error.style.display = 'none';
 
-            const name = document.getElementById('name').value.trim();
+            const ruleKey = document.getElementById('ruleKey').value.trim();
             const filePattern = document.getElementById('filePattern').value.trim();
             const patternText = document.getElementById('pattern').value.trim();
-            const decoration = document.getElementById('decoration').value;
+            const useCustomDecoration = document.getElementById('useCustomDecoration').checked;
+            let decoration;
 
-            if (!name) {
-                error.textContent = 'Please enter a rule name';
+            if (useCustomDecoration) {
+                const customText = document.getElementById('customDecoration').value.trim();
+                if (!customText) {
+                    error.textContent = 'Please enter custom decoration JSON';
+                    error.style.display = 'block';
+                    return;
+                }
+                try {
+                    decoration = JSON.parse(customText);
+                } catch (e) {
+                    error.textContent = 'Invalid JSON in custom decoration: ' + e.message;
+                    error.style.display = 'block';
+                    return;
+                }
+            } else {
+                const decorationValue = document.getElementById('decoration').value;
+                if (!decorationValue) {
+                    error.textContent = 'Please select or create a decoration';
+                    error.style.display = 'block';
+                    return;
+                }
+                decoration = decorationValue;
+            }
+
+            if (!ruleKey) {
+                error.textContent = 'Please enter a rule key';
                 error.style.display = 'block';
                 return;
             }
             if (!filePattern) {
-                error.textContent = 'Please enter a file pattern';
+                error.textContent = 'Please select a file pattern';
                 error.style.display = 'block';
                 return;
             }
@@ -364,18 +491,13 @@ export class RuleFormProvider {
                 error.style.display = 'block';
                 return;
             }
-            if (!decoration) {
-                error.textContent = 'Please select a decoration';
-                error.style.display = 'block';
-                return;
-            }
+
 
             // Parse patterns
             const patterns = patternText.split('\\n').map(p => p.trim()).filter(p => p);
             const finalPattern = patterns.length > 1 ? patterns : patterns[0];
 
             const result = {
-                name,
                 file_pattern: filePattern,
                 pattern: finalPattern,
                 flags: 'gm',
@@ -386,7 +508,7 @@ export class RuleFormProvider {
                 command: 'save',
                 data: {
                     mode: '${data.mode}',
-                    ruleKey: document.getElementById('ruleKey').value,
+                    ruleKey: ruleKey,
                     ruleJson: JSON.stringify(result)
                 }
             });
@@ -401,21 +523,14 @@ export class RuleFormProvider {
         
         if (!config || !config.rules) return [];
         
-        console.log('Extracting decorations from config.rules');
-        
-        // Scan all rules at the top level
+        // Scan all rules and collect string decoration references
         for (const ruleKey in config.rules) {
             const rule = config.rules[ruleKey];
-            if (rule && rule.decoration) {
-                // If decoration is a string, it's a reference - add it
-                if (typeof rule.decoration === 'string') {
-                    console.log(`  Adding decoration reference: ${rule.decoration}`);
-                    decorations.add(rule.decoration);
-                }
+            if (rule && rule.decoration && typeof rule.decoration === 'string') {
+                decorations.add(rule.decoration);
             }
         }
         
-        console.log('Final decorations:', Array.from(decorations));
         return Array.from(decorations).sort();
     }
 

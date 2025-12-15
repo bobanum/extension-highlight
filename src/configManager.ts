@@ -74,19 +74,15 @@ export class ConfigManager {
 
     public async loadConfig(): Promise<boolean> {
         try {
-            console.log('Attempting to load config from:', this.configPath);
             if (!fs.existsSync(this.configPath)) {
-                console.log('Config file not found at:', this.configPath);
                 this.config = { rules: {} };
                 return false;
             }
 
             const content = fs.readFileSync(this.configPath, 'utf8');
             this.config = JSON.parse(content) as HighlightConfig;
-            console.log('Config loaded successfully. Keys:', Object.keys(this.config));
             return true;
         } catch (error) {
-            console.error('Error loading config:', error);
             vscode.window.showErrorMessage(`Failed to load highlight config: ${error}`);
             return false;
         }
