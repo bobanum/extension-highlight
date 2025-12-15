@@ -58,22 +58,35 @@ export class ConfigManager {
 
     private updateConfigPath(): void {
         const config = vscode.workspace.getConfiguration('codeHighlightEvaluator');
-        const configPath = config.get<string>('configPath', '.vscode/highlight-config.json');
+        let configPath = config.get<string>('configPath', '.vscode/highlight-config.json');
+        
+        // If default path doesn't exist, try root level
+        let fullPath = path.join(this.workspaceRoot, configPath);
+        if (!fs.existsSync(fullPath)) {
+            const rootPath = path.join(this.workspaceRoot, 'highlight-config.json');
+            if (fs.existsSync(rootPath)) {
+                configPath = 'highlight-config.json';
+            }
+        }
+        
         this.configPath = path.join(this.workspaceRoot, configPath);
     }
 
     public async loadConfig(): Promise<boolean> {
         try {
+            console.log('Attempting to load config from:', this.configPath);
             if (!fs.existsSync(this.configPath)) {
-                console.log('Config file not found');
+                console.log('Config file not found at:', this.configPath);
                 this.config = { rules: {} };
                 return false;
             }
 
             const content = fs.readFileSync(this.configPath, 'utf8');
             this.config = JSON.parse(content) as HighlightConfig;
+            console.log('Config loaded successfully. Keys:', Object.keys(this.config));
             return true;
         } catch (error) {
+            console.error('Error loading config:', error);
             vscode.window.showErrorMessage(`Failed to load highlight config: ${error}`);
             return false;
         }

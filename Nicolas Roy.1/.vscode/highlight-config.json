@@ -31,21 +31,25 @@
     },
     "!important Declarations": {
       "file_pattern": "css_files",
-      "pattern": ["!important"],
+      "pattern": [
+        "!important"
+      ],
       "flags": "gm",
       "decoration": "highlight(240)"
     },
     "properties": {
-      "file_pattern": "css_files",
       "name": "CSS Properties",
+      "file_pattern": "css_files",
       "pattern": [
+        "file_pattern",
         "(color):",
         "(background(-color)?):",
         "(font(-size|-family)?):",
         "(width|height):"
       ],
       "flags": "gm",
-      "decoration": "highlight_blue"
+      "decoration": "highlight_blue",
+      "enabled": true
     }
   },
   "decorations": {

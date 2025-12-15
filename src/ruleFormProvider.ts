@@ -28,18 +28,23 @@ export class RuleFormProvider {
         }
 
         const config = this.configManager.getConfig();
-        const filePatterns = config?.file_patterns ? Object.keys(config.file_patterns) : [];
-        const decorations = config?.decorations ? Object.keys(config.decorations) : [];
+        
+        // Get file pattern keys from top-level rules
+        const filePatterns = config?.rules ? Object.keys(config.rules) : [];
+        
+        // Get available decoration references by scanning all rules
+        const decorations = this.extractDecorationReferences(config);
+        
         if (filePatterns.length > 0) {
             defaultFilePattern = filePatterns[0];
         }
 
         const ruleJson = {
             name: '',
-            file_pattern: defaultFilePattern,
+            file_pattern: defaultFilePattern || '',
             pattern: defaultPattern || '.',
-            flags: '',
-            decoration: decorations.length > 0 ? decorations[0] : 'custom',
+            flags: 'gm',
+            decoration: decorations.length > 0 ? decorations[0] : '',
             enabled: true
         };
         
@@ -60,20 +65,30 @@ export class RuleFormProvider {
         }
 
         const rule = config.rules[ruleKey];
-        const filePatterns = config?.file_patterns ? Object.keys(config.file_patterns) : [];
-        const decorations = config?.decorations ? Object.keys(config.decorations) : [];
+        
+        // Get file pattern keys from top-level rules
+        const filePatterns = config?.rules ? Object.keys(config.rules) : [];
+        
+        // Get available decoration references
+        const decorations = this.extractDecorationReferences(config);
 
         // Convert pattern array to newline-separated string for display
         const patternStr = Array.isArray(rule.pattern) 
             ? rule.pattern.join('\n') 
             : rule.pattern;
 
+        // Convert decoration - keep objects as objects, strings as strings
+        let decoration = rule.decoration;
+        if (typeof decoration === 'object') {
+            decoration = JSON.stringify(decoration);
+        }
+
         const ruleJson = {
             name: rule.name,
             file_pattern: rule.file_pattern,
             pattern: patternStr,
             flags: rule.flags || '',
-            decoration: rule.decoration,
+            decoration: decoration,
             enabled: rule.enabled !== false
         };
 
@@ -185,7 +200,7 @@ export class RuleFormProvider {
     }
 
     private getWebviewContent(data: any): string {
-        const filePatternOptions = data.filePatterns.map((p: string) => `<option value="${p}">${p}</option>`).join('');
+        const ruleData = typeof data.ruleJson === 'string' ? JSON.parse(data.ruleJson) : data.ruleJson;
         const decorationOptions = data.decorations.map((d: string) => `<option value="${d}">${d}</option>`).join('');
 
         return `<!DOCTYPE html>
@@ -201,37 +216,17 @@ export class RuleFormProvider {
             font-family: var(--vscode-font-family);
             font-size: var(--vscode-font-size);
         }
-        h2 {
-            margin-top: 0;
-        }
-        .form-container {
-            display: flex;
-            flex-direction: column;
-            gap: 15px;
-        }
+        h2 { margin-top: 0; }
         .form-group {
+            margin-bottom: 15px;
             display: flex;
             flex-direction: column;
-        }
-        .form-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-        }
-        @media (max-width: 800px) {
-            .form-row {
-                grid-template-columns: 1fr;
-            }
         }
         label {
             margin-bottom: 5px;
             font-weight: 500;
-            font-size: 0.95em;
         }
-        input[type="text"],
-        input[type="checkbox"],
-        select,
-        textarea {
+        input, select, textarea {
             padding: 8px;
             background: var(--vscode-input-background);
             color: var(--vscode-input-foreground);
@@ -240,46 +235,23 @@ export class RuleFormProvider {
             font-family: inherit;
             font-size: inherit;
         }
-        input[type="text"]:focus,
-        select:focus,
-        textarea:focus {
+        input:focus, select:focus, textarea:focus {
             outline: 1px solid var(--vscode-focusBorder);
         }
         textarea {
-            font-family: var(--vscode-editor-font-family);
-            font-size: 0.9em;
             resize: vertical;
-        }
-        #patternTextarea {
-            min-height: 120px;
-        }
-        #flagsInput {
-            max-width: 150px;
-        }
-        select {
-            cursor: pointer;
+            min-height: 100px;
         }
         .help-text {
             font-size: 0.85em;
             color: var(--vscode-descriptionForeground);
             margin-top: 3px;
         }
-        .checkbox-group {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-top: 5px;
-        }
-        input[type="checkbox"] {
-            width: auto;
-            padding: 0;
-            cursor: pointer;
-        }
-        .button-group {
+        .buttons {
             display: flex;
             gap: 10px;
-            margin-top: 25px;
             justify-content: flex-end;
+            margin-top: 20px;
         }
         button {
             padding: 8px 16px;
@@ -288,7 +260,6 @@ export class RuleFormProvider {
             border: none;
             border-radius: 2px;
             cursor: pointer;
-            font-size: inherit;
         }
         button:hover {
             background: var(--vscode-button-hoverBackground);
@@ -297,197 +268,155 @@ export class RuleFormProvider {
             background: var(--vscode-button-secondaryBackground);
             color: var(--vscode-button-secondaryForeground);
         }
-        button.secondary:hover {
-            background: var(--vscode-button-secondaryHoverBackground);
-        }
         .error {
             color: var(--vscode-errorForeground);
             background: var(--vscode-inputValidation-errorBackground);
             border: 1px solid var(--vscode-inputValidation-errorBorder);
             padding: 8px;
             border-radius: 2px;
-            margin-bottom: 10px;
+            margin-bottom: 15px;
             display: none;
         }
     </style>
 </head>
 <body>
-    <h2>${data.mode === 'add' ? 'Add New' : 'Edit'} Highlight Rule</h2>
-    
-    <div id="errorMsg" class="error"></div>
-    
-    <div class="form-container">
-        <div class="form-row">
-            <div class="form-group">
-                <label for="ruleKey">Rule Key *</label>
-                <input type="text" id="ruleKey" value="${data.ruleKey}" ${data.mode === 'edit' ? 'readonly' : ''} placeholder="e.g., my_rule" required>
-                <div class="help-text">Unique identifier for this rule</div>
-            </div>
+    <h2>${data.mode === 'add' ? 'Add New' : 'Edit'} Rule</h2>
+    <div id="error" class="error"></div>
 
-            <div class="form-group">
-                <label for="name">Rule Name *</label>
-                <input type="text" id="name" placeholder="Display name" required>
-                <div class="help-text">Human-readable name for the rule</div>
-            </div>
-        </div>
-
-        <div class="form-row">
-            <div class="form-group">
-                <label for="filePattern">File Pattern *</label>
-                <select id="filePattern" required>
-                    <option value="">-- Select file pattern --</option>
-                    ${filePatternOptions}
-                </select>
-                <div class="help-text">Which files this rule applies to</div>
-            </div>
-
-            <div class="form-group">
-                <label for="decoration">Decoration *</label>
-                <select id="decoration" required>
-                    <option value="">-- Select decoration --</option>
-                    ${decorationOptions}
-                    <option value="custom">custom (inline style)</option>
-                </select>
-                <div class="help-text">Decoration style to apply</div>
-            </div>
-        </div>
-
-        <div class="form-group">
-            <label for="patternTextarea">Pattern(s) *</label>
-            <textarea id="patternTextarea" placeholder="Enter one regex pattern per line&#10;e.g.:&#10;^\\s*(if|else)\\b&#10;^\\s*(while)\\b" required></textarea>
-            <div class="help-text">Regex patterns (one per line). Multiple patterns create an array.</div>
-        </div>
-
-        <div class="form-row">
-            <div class="form-group">
-                <label for="flagsInput">Regex Flags</label>
-                <input type="text" id="flagsInput" placeholder="gm" pattern="[gimsuvy]*">
-                <div class="help-text">Optional: g (global), m (multiline), i (case-insensitive). Defaults to 'gm'</div>
-            </div>
-
-            <div class="form-group">
-                <div class="checkbox-group">
-                    <input type="checkbox" id="enabledCheckbox" checked>
-                    <label for="enabledCheckbox" style="margin: 0;">Enabled</label>
-                </div>
-                <div class="help-text">Disable to turn off this rule temporarily</div>
-            </div>
-        </div>
+    <div class="form-group">
+        <label for="ruleKey">Rule Key *</label>
+        <input type="text" id="ruleKey" placeholder="e.g., my_rule" ${data.mode === 'edit' ? 'readonly' : ''}>
+        <div class="help-text">Unique identifier</div>
     </div>
 
-    <div class="button-group">
-        <button type="button" class="secondary" id="cancelBtn">Cancel</button>
-        <button type="submit" id="saveBtn">Save Rule</button>
+    <div class="form-group">
+        <label for="name">Rule Name *</label>
+        <input type="text" id="name" placeholder="Human readable name">
+        <div class="help-text">Display name for the rule</div>
     </div>
 
-    <script type="application/json" id="ruleDataScript">${data.ruleJson}</script>
+    <div class="form-group">
+        <label for="filePattern">File Pattern *</label>
+        <input type="text" id="filePattern" placeholder="e.g., file_js_global">
+        <div class="help-text">File pattern key to apply this rule to</div>
+    </div>
+
+    <div class="form-group">
+        <label for="pattern">Pattern(s) *</label>
+        <textarea id="pattern" placeholder="Enter regex patterns (one per line)"></textarea>
+        <div class="help-text">Regex patterns to match. Multiple patterns will be saved as array.</div>
+    </div>
+
+    <div class="form-group">
+        <label for="decoration">Decoration *</label>
+        <select id="decoration">
+            <option value="">-- Select decoration --</option>
+            ${decorationOptions}
+        </select>
+        <div class="help-text">Select a decoration style to apply</div>
+    </div>
+
+    <div class="buttons">
+        <button type="button" class="secondary" id="cancel">Cancel</button>
+        <button type="button" id="save">Save</button>
+    </div>
+
     <script>
         const vscode = acquireVsCodeApi();
-        const errorMsg = document.getElementById('errorMsg');
-        
-        // Form fields
-        const ruleKeyInput = document.getElementById('ruleKey');
-        const nameInput = document.getElementById('name');
-        const filePatternSelect = document.getElementById('filePattern');
-        const decorationSelect = document.getElementById('decoration');
-        const patternTextarea = document.getElementById('patternTextarea');
-        const flagsInput = document.getElementById('flagsInput');
-        const enabledCheckbox = document.getElementById('enabledCheckbox');
-        
-        const saveBtn = document.getElementById('saveBtn');
-        const cancelBtn = document.getElementById('cancelBtn');
-        
-        // Store rule data in window object
-        window.ruleData = JSON.parse(document.getElementById('ruleDataScript').textContent);
+        const rule = ${JSON.stringify(ruleData)};
 
-        function showError(msg) {
-            errorMsg.textContent = msg;
-            errorMsg.style.display = 'block';
+        // Populate form
+        document.getElementById('ruleKey').value = rule.name || '';
+        document.getElementById('name').value = rule.name || '';
+        document.getElementById('filePattern').value = rule.file_pattern || '';
+        document.getElementById('pattern').value = Array.isArray(rule.pattern) ? rule.pattern.join('\\n') : (rule.pattern || '');
+        
+        // Handle decoration - set dropdown value
+        if (rule.decoration && typeof rule.decoration === 'string') {
+            document.getElementById('decoration').value = rule.decoration;
         }
 
-        function hideError() {
-            errorMsg.style.display = 'none';
-        }
+        document.getElementById('cancel').addEventListener('click', () => {
+            vscode.postMessage({ command: 'cancel' });
+        });
 
-        // Load initial data from ruleJson
-        function loadFromJson() {
-            try {
-                const json = window.ruleData;
-                nameInput.value = json.name || '';
-                filePatternSelect.value = json.file_pattern || '';
-                decorationSelect.value = json.decoration || '';
-                
-                // Handle pattern - convert array back to newline-separated
-                if (Array.isArray(json.pattern)) {
-                    patternTextarea.value = json.pattern.join('\n');
-                } else {
-                    patternTextarea.value = json.pattern || '';
-                }
-                
-                flagsInput.value = json.flags || '';
-                enabledCheckbox.checked = json.enabled !== false;
-                hideError();
-            } catch (e) {
-                console.error('Failed to load JSON:', e);
-            }
-        }
+        document.getElementById('save').addEventListener('click', () => {
+            const error = document.getElementById('error');
+            error.style.display = 'none';
 
-        saveBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            hideError();
+            const name = document.getElementById('name').value.trim();
+            const filePattern = document.getElementById('filePattern').value.trim();
+            const patternText = document.getElementById('pattern').value.trim();
+            const decoration = document.getElementById('decoration').value;
 
-            // Validate required fields
-            if (!nameInput.value.trim()) {
-                showError('Please enter a rule name');
+            if (!name) {
+                error.textContent = 'Please enter a rule name';
+                error.style.display = 'block';
                 return;
             }
-            if (!filePatternSelect.value) {
-                showError('Please select a file pattern');
+            if (!filePattern) {
+                error.textContent = 'Please enter a file pattern';
+                error.style.display = 'block';
                 return;
             }
-            if (!patternTextarea.value.trim()) {
-                showError('Please enter at least one pattern');
+            if (!patternText) {
+                error.textContent = 'Please enter at least one pattern';
+                error.style.display = 'block';
                 return;
             }
-            if (!decorationSelect.value) {
-                showError('Please select a decoration');
+            if (!decoration) {
+                error.textContent = 'Please select a decoration';
+                error.style.display = 'block';
                 return;
             }
 
-            // Build the rule JSON
-            const patterns = patternTextarea.value
-                .split('\n')
-                .map((p: string) => p.trim())
-                .filter((p: string) => p);
-            
-            const ruleJson = {
-                name: nameInput.value,
-                file_pattern: filePatternSelect.value,
-                pattern: patterns.length > 1 ? patterns : (patterns[0] || '.'),
-                flags: flagsInput.value,
-                decoration: decorationSelect.value,
-                enabled: enabledCheckbox.checked
+            // Parse patterns
+            const patterns = patternText.split('\\n').map(p => p.trim()).filter(p => p);
+            const finalPattern = patterns.length > 1 ? patterns : patterns[0];
+
+            const result = {
+                name,
+                file_pattern: filePattern,
+                pattern: finalPattern,
+                flags: 'gm',
+                decoration: decoration
             };
 
             vscode.postMessage({
                 command: 'save',
                 data: {
                     mode: '${data.mode}',
-                    ruleKey: ruleKeyInput.value,
-                    ruleJson: JSON.stringify(ruleJson)
+                    ruleKey: document.getElementById('ruleKey').value,
+                    ruleJson: JSON.stringify(result)
                 }
             });
         });
-
-        cancelBtn.addEventListener('click', () => {
-            vscode.postMessage({ command: 'cancel' });
-        });
-
-        // Load initial data
-        loadFromJson();
     </script>
 </body>
 </html>`;
+    }
+
+    private extractDecorationReferences(config: any): string[] {
+        const decorations = new Set<string>();
+        
+        if (!config || !config.rules) return [];
+        
+        console.log('Extracting decorations from config.rules');
+        
+        // Scan all rules at the top level
+        for (const ruleKey in config.rules) {
+            const rule = config.rules[ruleKey];
+            if (rule && rule.decoration) {
+                // If decoration is a string, it's a reference - add it
+                if (typeof rule.decoration === 'string') {
+                    console.log(`  Adding decoration reference: ${rule.decoration}`);
+                    decorations.add(rule.decoration);
+                }
+            }
+        }
+        
+        console.log('Final decorations:', Array.from(decorations));
+        return Array.from(decorations).sort();
     }
 
     public dispose() {

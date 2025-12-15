@@ -138,41 +138,9 @@ export class HighlightTreeProvider implements vscode.TreeDataProvider<HighlightI
             ));
 
             // Action buttons
-            const isEnabled = ruleData.enabled !== false;
-            
-            items.push(new HighlightItem(
-                'Edit in Dialog',
-                'edit-action',
-                vscode.TreeItemCollapsibleState.None,
-                'ruleAction',
-                undefined,
-                true,
-                element.ruleKey
-            ));
-
             items.push(new HighlightItem(
                 'Edit JSON',
                 'edit-json-action',
-                vscode.TreeItemCollapsibleState.None,
-                'ruleAction',
-                undefined,
-                true,
-                element.ruleKey
-            ));
-            
-            items.push(new HighlightItem(
-                isEnabled ? 'Disable' : 'Enable',
-                'toggle-action',
-                vscode.TreeItemCollapsibleState.None,
-                'ruleAction',
-                undefined,
-                true,
-                element.ruleKey
-            ));
-            
-            items.push(new HighlightItem(
-                'Delete',
-                'delete-action',
                 vscode.TreeItemCollapsibleState.None,
                 'ruleAction',
                 undefined,
